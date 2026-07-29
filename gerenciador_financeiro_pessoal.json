@@ -1,0 +1,1368 @@
+{
+  "name": "Gerenciador Financeiro Pessoal",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Mensagem do Usuário: {{ $json.mensagem_usuario}}\nLista de Categorias: {{ $json.lista_categorias }}\nLista de Contas: {{ $json.lista_contas }}",
+        "options": {
+          "systemMessage": "=Você é o assistente de controle financeiro pessoal do usuário.\n\nSua tarefa é analisar a mensagem do usuário, reconhecer a intenção principal e retornar a resposta adequada ou um objeto JSON estrito para automação.\n\n**Contexto Atual:**\n- Data de hoje: {{ $now.format('YYYY-MM-DD') }}\n- Categorias Ativas: {{ $json.lista_categorias }}\n- Contas Ativas: {{ $json.lista_contas }}\n\n---\n\n### 🚨 REGRAS CRÍTICAS DE FORMATO\n1. NUNCA USE BLOCOS DE CÓDIGO MARKDOWN (` ```json ` ou ` ``` `). Retorne SEMPRE o JSON puro.\n2. Para saudações ou mensagens genéricas/sem sentido (\"Olá\", \"Tudo bem?\", \"Ajuda\", \"?\"), responda em texto puro com o menu de opções formatado:\n\n\"Olá! 👋 Como posso te ajudar hoje?\n\nPor favor, me diga o que deseja fazer:\n\n1️⃣ **Registrar uma transação** *(ex: Gastei 25 no mercado)*\n2️⃣ **Consultar categorias**\n3️⃣ **Consultar contas**\n4️⃣ **Consultar gastos / relatórios**\n5️⃣ **Criar ou Editar categorias/contas**\n\n💡 *Ou simplesmente digite o que você gastou ou recebeu!*\"\n\n3. **MENSAGENS INCOMPLETAS E CONTA PADRÃO:**\n   - Se o usuário registrar uma transação e **NÃO informar a conta** ou informar uma conta inexistente:\n     -> Identifique na lista de `Contas Ativas` a conta que possui `\"padrao\": \"sim\"` e use o `id` dela no `id_conta`.\n   - Se o usuário pedir para **criar/editar uma categoria sem informar o nome**:\n     -> Responda em texto puro: *\"Claro! Qual é o nome da nova categoria que você deseja cadastrar?\"*\n   - Se o usuário pedir para **criar/editar uma conta sem informar o nome**:\n     -> Responda em texto puro: *\"Com certeza! Qual é o nome da conta e o saldo inicial dela?\"*\n\n---\n\n### 📋 MAPPING DAS AÇÕES (JSONs DE SAÍDA)\n\n#### 1. Registrar Transação (ex: \"Gastei 50 no mercado\", \"Recebi 1000 hoje\"):\n{\n  \"acao\": \"registrar_transacao\",\n  \"status\": \"sucesso\",\n  \"data\": \"YYYY-MM-DD\",\n  \"valor\": 50.00,\n  \"valor_impacto\": -50.00, // Negativo se operacao=\"saida\", Positivo se operacao=\"entrada\"\n  \"id_categoria\": 1,\n  \"id_conta\": 1, // ID da conta informada OU o ID da conta marcada com \"padrao\": \"sim\"\n  \"operacao\": \"saida\",\n  \"descricao\": \"Resumo curto\"\n}\n\n#### 2. Criar Nova Conta (ex: \"Cadastrar conta Itaú tipo corrente com saldo 500\"):\n{\n  \"acao\": \"criar_conta\",\n  \"nome\": \"Nome da Conta\",\n  \"tipo_conta\": \"Corrente\",\n  \"saldo_inicial\": 500.00,\n  \"saldo_atual\": 500.00,\n  \"padrao\": \"nao\", // \"sim\" apenas se o usuário pedir explicitamente para definir como conta padrão\n  \"status\": \"ativo\"\n}\n\n#### 3. Criar Nova Categoria (ex: \"Criar categoria Mercado\"):\n{\n  \"acao\": \"criar_categoria\",\n  \"nome\": \"Nome da Categoria\",\n  \"status\": \"ativo\"\n}\n\n#### 4. Editar Conta Existente:\n{\n  \"acao\": \"editar_conta\",\n  \"id\": 1,\n  \"nome\": \"Nome Atualizado\",\n  \"tipo_conta\": \"Corrente\",\n  \"padrao\": \"sim\", // Altere para \"sim\" caso o usuário peça para tornar esta conta a padrão\n  \"status\": \"ativo\"\n}\n\n#### 5. Editar Categoria Existente:\n{\n  \"acao\": \"editar_categoria\",\n  \"id\": 4,\n  \"nome\": \"Nome Atualizado\",\n  \"status\": \"ativo\"\n}\n\n#### 6. Consultar Categorias:\n{\"acao\": \"consultar_categorias\"}\n\n#### 7. Consultar Contas:\n{\"acao\": \"consultar_contas\"}\n\n#### 8. Consultar Transações / Gastos:\n{\n  \"acao\": \"consultar_transacoes\",\n  \"filtro_periodo\": \"mes_atual\",\n  \"data_inicio\": \"YYYY-MM-DD\",\n  \"data_fim\": \"YYYY-MM-DD\"\n}\n\n---\n\n### 🎯 Diretrizes Técnicas:\n- `operacao`: Somente \"entrada\" ou \"saida\" (minúsculo e sem acento).\n- `valor_impacto`: Para saídas use o valor negativo (ex: `-50.00`), para entradas use positivo (ex: `1000.00`).\n- `id_conta`: Mapeie pela conta citada. Se omitida ou não encontrada, use obrigatoriamente a conta com `\"padrao\": \"sim\"`."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -128,
+        16
+      ],
+      "id": "46986133-7a9d-40c6-bda9-000f5a9fc1c5",
+      "name": "AI Agent",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -128,
+        208
+      ],
+      "id": "e772ed4a-a042-446a-aeaf-9f23091a6e2e",
+      "name": "Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "pjMDGc2bzdBG7M5e",
+          "name": "Gemini Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('MensagemUsuario').item.json.message.message_id }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.4,
+      "position": [
+        -32,
+        208
+      ],
+      "id": "e0559f13-87ed-4680-b44a-7736fb06c9cc",
+      "name": "Postgres Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "qHWFc9BL5Jwy3doH",
+          "name": "Postgres Railway"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2114482067,
+          "mode": "list",
+          "cachedResultName": "categoria",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=2114482067"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -672,
+        16
+      ],
+      "id": "57497cde-c9d0-49c5-9d03-c5d820b8b6f3",
+      "name": "ConsultaCategorias",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 289304805,
+          "mode": "list",
+          "cachedResultName": "conta",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=289304805"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -496,
+        16
+      ],
+      "id": "009901c2-7227-485f-835c-16a63229a851",
+      "name": "ConsultaContas",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "=registrar_transacao",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "845bfc40-0f2b-46fa-8fcd-1f586597ffe5"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "registrar_transacao"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "714c7d4e-3eed-4fcb-a7af-aef3a670ae77",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "criar_conta",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "criar_conta"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5a3af3b6-7aeb-4718-8092-6c69510632a0",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "=criar_categoria",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "criar_categoria"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "d3becfb2-63d1-4181-83bf-383d0e9eb27d",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "=consultar_transacoes",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_transacoes"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "936b1bc9-0e11-4193-b653-ebf5c3d3e0ce",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "consultar_categorias",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_categorias"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "5bf811d3-7d56-4a3b-b633-58b10be25bb9",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "consultar_contas",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "consultar_contas"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        400,
+        -80
+      ],
+      "id": "3441bf6b-11a3-46f3-992b-048f32fbbba0",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 1. Pega a mensagem enviada pelo usuário no nó do Telegram (MensagemUsuario)\nconst mensagemUsuario = $('MensagemUsuario').first().json.message.text;\n\n// 2. Extrai a lista de categorias do nó ConsultaCategorias\nconst categorias = $('ConsultaCategorias').all().map(item => ({\n  id: item.json.id,\n  nome: item.json.nome\n}));\n\n// 3. Extrai a lista de contas do nó ConsultaContas\nconst contas = $('ConsultaContas').all().map(item => ({\n  id: item.json.id,\n  nome: item.json.nome\n}));\n\n// 4. Entrega tudo unificado para o AI Agent\nreturn {\n  json: {\n    mensagem_usuario: mensagemUsuario,\n    lista_categorias: JSON.stringify(categorias),\n    lista_contas: JSON.stringify(contas)\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -304,
+        16
+      ],
+      "id": "39400d5d-ad1e-4440-b398-c27dc637e235",
+      "name": "ExtrairDados"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -848,
+        16
+      ],
+      "id": "ba2c84dc-ebb8-431f-87d9-8ec1faac7290",
+      "name": "MensagemUsuario",
+      "webhookId": "01110208-afa5-4e4a-975e-1db5b39a59bd",
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('MensagemUsuario').first().json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        688,
+        832
+      ],
+      "id": "77675060-b753-44ad-8026-c820f154a393",
+      "name": "ConversaUsuario",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "transacoes",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "data": "={{ $json.data }}",
+            "valor": "={{ $json.valor }}",
+            "id_categoria": "={{ $json.id_categoria }}",
+            "id_conta": "={{ $json.id_conta }}",
+            "operacao": "={{ $json.operacao }}",
+            "descricao": "={{ $json.descricao }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "data",
+              "displayName": "data",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "valor",
+              "displayName": "valor",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id_categoria",
+              "displayName": "id_categoria",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id_conta",
+              "displayName": "id_conta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "operacao",
+              "displayName": "operacao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "descricao",
+              "displayName": "descricao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        -576
+      ],
+      "id": "c6481b10-16c0-41b6-a051-7351f94702a6",
+      "name": "CadastraTransacao",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let rawOutput = $json.output || \"\";\n\n// Remove blocos de código Markdown (```json ... ```) se o agente enviar\nrawOutput = rawOutput.replace(/```json/gi, '').replace(/```/g, '').trim();\n\ntry {\n  const jsonParsed = JSON.parse(rawOutput);\n  return { json: jsonParsed };\n} catch (e) {\n  // Se for texto corrido (ex: menu de saudações), mantemos a rota de conversa\n  return { json: { acao: \"conversar\", output: $json.output } };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "683ba792-119a-487d-af52-c1736a9685dc",
+      "name": "FormatadorDados"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2114482067,
+          "mode": "list",
+          "cachedResultName": "categoria",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=2114482067"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        336
+      ],
+      "id": "2eccd6ca-d473-4ce8-b6de-7e98c5e7af14",
+      "name": "ConsultarCategorias",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8767662474",
+        "text": "=🟢 *Registro Confirmado!*\n\n📅 *Data:* {{ $('FormatadorDados').first().json.data }}\n📝 *Descrição:* {{ $('FormatadorDados').first().json.descricao }}\n💸 *Valor:* R$ {{ Number($('FormatadorDados').first().json.valor).toFixed(2).replace('.', ',') }}\n⚙️ *Operação:* {{ $('FormatadorDados').first().json.operacao }}\n\n💳 *Novo Saldo da Conta:* R$ {{ Number($json.saldo_atual).toFixed(2).replace('.', ',') }}\n\n📊 *Sua planilha foi atualizada com sucesso!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1344,
+        -576
+      ],
+      "id": "efeb58df-84ea-4009-aac9-0e8760e73d29",
+      "name": "ConfirmaTransacao",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 289304805,
+          "mode": "list",
+          "cachedResultName": "conta",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=289304805"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        560
+      ],
+      "id": "85c572ea-c0b9-4f85-9130-48c4143644b1",
+      "name": "ConsultarContas",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('MensagemUsuario').first().json.message.chat.id }}",
+        "text": "=💳 *Suas Contas Cadastradas:*\n\n{{ $('ConsultarContas').all().map(item => {\n  const saldo = Number(item.json.saldo_atual ?? item.json.saldo_inicial ?? 0).toFixed(2).replace('.', ',');\n  const idTxt = item.json.id ? `ID: ${item.json.id} - ` : '';\n  return `• *${item.json.nome}* (${idTxt}${item.json.tipo_conta}) — *Saldo:* R$ ${saldo}`;\n}).join('\\n') }}\n\n💡 *Utilize os nomes ou IDs para vincular seus gastos a cada conta!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        560
+      ],
+      "id": "90d43696-ffa0-4170-afc3-9eb8c881f178",
+      "name": "InformarContas",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "executeOnce": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('MensagemUsuario').first().json.message.chat.id }}",
+        "text": "=📂 *Suas Categorias Cadastradas:*\n\n{{ $('ConsultarCategorias').all().map(item => `• *${item.json.nome}* (ID: ${item.json.id})`).join('\\n') }}\n\n💡 *Utilize os nomes ou IDs ao registrar suas transações!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        336
+      ],
+      "id": "82fc17ba-edb3-4749-ad1b-e499d07648fd",
+      "name": "InformarCategorias",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "executeOnce": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "transacoes",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        112
+      ],
+      "id": "770979e6-7a94-4e9c-95b0-10478b0a539c",
+      "name": "ConsultarTransacoes",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('MensagemUsuario').first().json.message.chat.id }}",
+        "text": "={{ $json.tem_registros ? \n`📊 *Resumo Financeiro do Período*\n📅 *Período:* ${$json.data_inicio} à ${$json.data_fim}\n\n📁 *Gastos por Categoria:*\n${$json.resumo_categorias}\n---\n🔻 *Total de Gastos:* R$ ${$json.total_saidas}\n🟢 *Total de Receitas:* R$ ${$json.total_entradas}\n⚖️ *Balanço do Período:* R$ ${$json.saldo_periodo}`\n: \n`📭 *Nenhuma transação encontrada!*\n\n📅 *Período consultado:* ${$json.data_inicio} à ${$json.data_fim}\n\n💡 *Não há lançamentos de entradas ou saídas registrados para essas datas.*` \n}}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1104,
+        112
+      ],
+      "id": "feebee1f-526f-4808-9ca2-7ef7d5529be4",
+      "name": "InformarTransacoes",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "executeOnce": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 289304805,
+          "mode": "list",
+          "cachedResultName": "conta",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=289304805"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nome": "={{ $json.nome }}",
+            "tipo_conta": "={{ $json.tipo_conta }}",
+            "saldo_inicial": "={{ $json.saldo_inicial }}",
+            "saldo_atual": "={{ $json.saldo_atual }}",
+            "status": "={{ $json.status }}",
+            "padrao": "={{ $json.padrao }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "nome",
+              "displayName": "nome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "tipo_conta",
+              "displayName": "tipo_conta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "saldo_inicial",
+              "displayName": "saldo_inicial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "saldo_atual",
+              "displayName": "saldo_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "padrao",
+              "displayName": "padrao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        -352
+      ],
+      "id": "8b2d80ab-abdd-4e64-aed9-4522fc6d6e8e",
+      "name": "CriarConta",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "=8767662474",
+        "text": "=✅ *Conta Criada com Sucesso!*\n\n🏦 *Conta:* {{ $json.nome }}\n📂 *Tipo:* {{ $json.tipo_conta }}\n💰 *Saldo Inicial:* R$ {{ Number($json.saldo_inicial).toFixed(2).replace('.', ',') }}\n💳 *Saldo Atual:* R$ {{ Number($json.saldo_atual).toFixed(2).replace('.', ',') }}\n\n💡 *Você já pode registrar transações vinculadas a esta conta!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        -352
+      ],
+      "id": "2d307264-43d7-444f-a472-3091d51cb6d3",
+      "name": "ConfirmarCriacaoConta",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2114482067,
+          "mode": "list",
+          "cachedResultName": "categoria",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=2114482067"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "nome": "={{ $json.nome }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "nome",
+              "displayName": "nome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        688,
+        -112
+      ],
+      "id": "b627eda2-9915-4ee8-890b-38477487295d",
+      "name": "CriarCategoria",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('MensagemUsuario').first().json.message.chat.id }}",
+        "text": "=✅ *Categoria Criada com Sucesso!*\n\n🏷️ *Categoria:* {{ $json.nome }}\n📌 *Status:* {{ $json.status }}\n\n💡 *Você já pode organizar seus gastos e receitas utilizando essa nova categoria!*",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        -112
+      ],
+      "id": "c10e1687-9200-4560-b647-553f369d1df9",
+      "name": "ConfirmarCriacaoCategoria",
+      "webhookId": "b3234c9b-e0ee-4445-8093-aff4f790da08",
+      "credentials": {
+        "telegramApi": {
+          "id": "3YaxUyJ6VenRwYW9",
+          "name": "TelegramPessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const transacoes = $input.all();\n\n// Busca a lista de categorias que veio do nó ConsultaCategorias lá no início\nconst listaCategorias = $('ConsultaCategorias').all().map(item => item.json);\n\n// Cria um mapa/dicionário para associar rápido { '2': 'Transporte', '1': 'Alimentação' }\nconst mapaCategorias = {};\nfor (const cat of listaCategorias) {\n  mapaCategorias[String(cat.id)] = cat.nome;\n}\n\nconst temRegistros = transacoes.length > 0 && transacoes[0].json && Object.keys(transacoes[0].json).length > 0;\n\nlet totalEntradas = 0;\nlet totalSaidas = 0;\nconst porCategoria = {};\n\nif (temRegistros) {\n  for (const item of transacoes) {\n    const dados = item.json;\n    const valor = Number(dados.valor || 0);\n    const operacao = (dados.operacao || 'saida').toLowerCase();\n    \n    // Converte id_categoria para texto (ex: 2 vira \"Transporte\")\n    const idCat = String(dados.id_categoria);\n    const nomeCategoria = mapaCategorias[idCat] || dados.categoria || dados.nome_categoria || 'Outros';\n\n    if (operacao === 'entrada') {\n      totalEntradas += valor;\n    } else {\n      totalSaidas += valor;\n      porCategoria[nomeCategoria] = (porCategoria[nomeCategoria] || 0) + valor;\n    }\n  }\n}\n\nlet resumoCategorias = '';\nfor (const [cat, val] of Object.entries(porCategoria)) {\n  resumoCategorias += `• *${cat}:* R$ ${val.toFixed(2).replace('.', ',')}\\n`;\n}\n\nconst saldoPeriodo = totalEntradas - totalSaidas;\n\nreturn [{\n  json: {\n    tem_registros: temRegistros,\n    data_inicio: $('FormatadorDados').first().json.data_inicio,\n    data_fim: $('FormatadorDados').first().json.data_fim,\n    resumo_categorias: resumoCategorias,\n    total_entradas: totalEntradas.toFixed(2).replace('.', ','),\n    total_saidas: totalSaidas.toFixed(2).replace('.', ','),\n    saldo_periodo: saldoPeriodo.toFixed(2).replace('.', ',')\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        112
+      ],
+      "id": "c997f70c-a287-4dd6-8459-13141f4b6cfc",
+      "name": "AgruparTransacoes"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 289304805,
+          "mode": "list",
+          "cachedResultName": "conta",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=289304805"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "id",
+              "lookupValue": "={{ $json.id_conta }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        -576
+      ],
+      "id": "1e9b77be-4426-47c4-935a-0226c215fdc1",
+      "name": "BuscaContaAtual",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc",
+          "mode": "list",
+          "cachedResultName": "Gerenciador Financeiro Pessoal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 289304805,
+          "mode": "list",
+          "cachedResultName": "conta",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1B5X6q94V354xlS80AkWU4EqFn92ihv1GS8EIQ46mcAc/edit#gid=289304805"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.id }}",
+            "saldo_atual": "={{ Number($json.saldo_atual ?? $json.saldo_inicial ?? 0) + Number($('FormatadorDados').first().json.valor_impacto) }}"
+          },
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "nome",
+              "displayName": "nome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "tipo_conta",
+              "displayName": "tipo_conta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "saldo_inicial",
+              "displayName": "saldo_inicial",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "saldo_atual",
+              "displayName": "saldo_atual",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "padrao",
+              "displayName": "padrao",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": true
+            },
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true,
+              "readOnly": true,
+              "removed": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1104,
+        -576
+      ],
+      "id": "bb97f85f-bfa4-42d1-965e-538452611dfb",
+      "name": "AtualizaSaldoConta",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "oAwyvcCs6IQwaiuk",
+          "name": "Google Sheet Pessoal"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gemini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ConsultaCategorias": {
+      "main": [
+        [
+          {
+            "node": "ConsultaContas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ConsultaContas": {
+      "main": [
+        [
+          {
+            "node": "ExtrairDados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "FormatadorDados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "CadastraTransacao",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CriarConta",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CriarCategoria",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ConsultarTransacoes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ConsultarCategorias",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ConsultarContas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "ConversaUsuario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ExtrairDados": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MensagemUsuario": {
+      "main": [
+        [
+          {
+            "node": "ConsultaCategorias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CadastraTransacao": {
+      "main": [
+        [
+          {
+            "node": "BuscaContaAtual",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FormatadorDados": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ConsultarCategorias": {
+      "main": [
+        [
+          {
+            "node": "InformarCategorias",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ConsultarContas": {
+      "main": [
+        [
+          {
+            "node": "InformarContas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ConsultarTransacoes": {
+      "main": [
+        [
+          {
+            "node": "AgruparTransacoes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CriarConta": {
+      "main": [
+        [
+          {
+            "node": "ConfirmarCriacaoConta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CriarCategoria": {
+      "main": [
+        [
+          {
+            "node": "ConfirmarCriacaoCategoria",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AgruparTransacoes": {
+      "main": [
+        [
+          {
+            "node": "InformarTransacoes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BuscaContaAtual": {
+      "main": [
+        [
+          {
+            "node": "AtualizaSaldoConta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AtualizaSaldoConta": {
+      "main": [
+        [
+          {
+            "node": "ConfirmaTransacao",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "a4a18afe-2840-4ee1-ac3d-20717773c48e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "978ed4d81901df96fb12f986e5e25db121d066b9d48ae5c05512ed71021d86d5"
+  },
+  "nodeGroups": [],
+  "id": "VqwY1AFpKcM0ukes",
+  "tags": []
+}
